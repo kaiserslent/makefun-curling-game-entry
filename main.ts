@@ -12,7 +12,13 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+// Aurora Sheet — Curling Club (original entry, 2026-12-29).
+// A top-down curling match in one offline page: two teams throw eight stones an end,
+// the hammer alternates, guards/draws/hits/peels are picked by weight, the mouse sweeps,
+// and three AI skips call their shots. The checks below are ours, not the kit's: they
+// refuse to hand in a dossier if the page lost its title or the cover shot went missing,
+// because both mistakes are silent in a browser and obvious to a judge.
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +27,26 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// --- Aurora Sheet self-checks (original) ---
+const GAME_TITLE = 'Aurora Sheet — Curling Club';
+const EXPECTED_SHOTS = ['1-sweep.jpg', '2-aim.jpg', '3-score.jpg', '4-menu.jpg'];
+function auroraSheetChecks(): string[] {
+  const problems: string[] = [];
+  const page = readFileSync(join(here, 'game', 'index.html'), 'utf8');
+  if (!page.includes(`<title>${GAME_TITLE}</title>`)) problems.push('game/index.html lost its Aurora Sheet title');
+  // The page must stay fully offline: no remote script, style or font may sneak in.
+  if (/<(script|link)[^>]+(src|href)=["']https?:\/\//i.test(page)) problems.push('game/index.html references a remote asset; the entry must run offline');
+  const shots = existsSync(join(here, 'screenshots')) ? readdirSync(join(here, 'screenshots')).sort() : [];
+  for (const name of EXPECTED_SHOTS) if (!shots.includes(name)) problems.push(`screenshots/${name} is missing (cover first: 1-sweep.jpg)`);
+  return problems;
+}
+const auroraProblems = auroraSheetChecks();
+if (auroraProblems.length > 0) {
+  console.error(`main.ts: Aurora Sheet self-check failed:\n${auroraProblems.map((p) => `  ${p}`).join('\n')}`);
+  process.exit(1);
+}
+console.log(`${GAME_TITLE}: self-checks passed (title, offline page, ${EXPECTED_SHOTS.length} screenshots).`);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
